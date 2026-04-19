@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Sacabambaspis Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0077be;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+            width: 100vw;
+            height: 100vh;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            padding: 20px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            z-index: 5;
+        }
+        .menu-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 50;
+            text-align: center;
+            padding: 20px;
+        }
+        .btn {
+            background: #ffcc00;
+            color: #333;
+            padding: 12px 30px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-size: 20px;
+            cursor: pointer;
+            border: none;
+            transition: transform 0.1s;
+            margin: 10px;
+            pointer-events: auto;
+        }
+        .btn:active { transform: scale(0.95); }
+        
+        /* Mobile Controls */
+        #touch-controls {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 15;
+        }
+        #joystick-area {
+            position: absolute;
+            bottom: 50px;
+            left: 40px;
+            width: 110px;
+            height: 110px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            pointer-events: auto;
+            border: 2px solid rgba(255,255,255,0.4);
+        }
+        #joystick-knob {
+            width: 45px;
+            height: 45px;
+            background: rgba(255,255,255,0.7);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        #shot-button-area {
+            position: absolute;
+            bottom: 50px;
+            right: 40px;
+            width: 100px;
+            height: 100px;
+            background: rgba(255, 68, 68, 0.7);
+            border: 4px solid white;
+            border-radius: 50%;
+            pointer-events: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            color: white;
+            font-size: 18px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.3);
+        }
+        
+        #energy-bar-container {
+            width: 140px;
+            height: 10px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid white;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        #energy-bar-fill { width: 100%; height: 100%; background: #00f2fe; transition: width 0.1s; }
+        
+        #boss-warning {
+            position: absolute;
+            top: 30%;
+            left: 0;
+            width: 100%;
+            color: #ff4757;
+            font-size: 28px;
+            font-weight: bold;
+            display: none;
+            text-align: center;
+            animation: blink 0.5s infinite;
+        }
+        @keyframes blink { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #2ecc71;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            display: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div id="score-display" class="text-xl font-bold">SCORE: 0</div>
+        <div id="energy-bar-container"><div id="energy-bar-fill"></div></div>
+        <div id="boss-warning">WARNING!</div>
+    </div>
+
+    <div id="touch-controls" style="display: none;">
+        <div id="joystick-area"><div id="joystick-knob"></div></div>
+        <div id="shot-button-area">SHOT</div>
+    </div>
+
+    <div id="start-menu" class="menu-overlay">
+        <h1 class="text-3xl font-bold mb-4 text-white">サカバンバスピス</h1>
+        <p class="text-white text-sm mb-6 px-4">
+            スマホ：左で移動・右でショット<br>
+            PC：WASD移動・Spaceショット
+        </p>
+        <button class="btn" id="start-btn">冒険を始める</button>
+    </div>
+
+    <div id="game-over-menu" class="menu-overlay" style="display: none;">
+        <h1 class="text-4xl font-bold mb-2 text-red-500">GAME OVER</h1>
+        <p id="final-score" class="text-white text-xl mb-6">SCORE: 0</p>
+        <button class="btn" id="retry-btn">リトライ</button>
+        <button class="btn" style="background: #06C755; color: white;" onclick="copyLink()">LINEで送るリンクをコピー</button>
+    </div>
+
+    <div id="toast" class="toast">コピーしました！</div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score-display');
+        const energyBar = document.getElementById('energy-bar-fill');
+        const startMenu = document.getElementById('start-menu');
+        const gameOverMenu = document.getElementById('game-over-menu');
+        const touchControls = document.getElementById('touch-controls');
+        const joystickKnob = document.getElementById('joystick-knob');
+        const joystickArea = document.getElementById('joystick-area');
+        const shotButton = document.getElementById('shot-button-area');
+        const bossWarning = document.getElementById('boss-warning');
+
+        // Assets
+        const imgUrls = {
+            player: 'https://raw.githubusercontent.com/yousi107/materials/main/kodai_sacabambaspis.png',
+            enemy: 'https://raw.githubusercontent.com/yousi107/materials/main/fish_megamouth_shark.png',
+            xidazoon: 'https://raw.githubusercontent.com/yousi107/materials/main/kodai_xidazoon.png',
+            dead: 'https://raw.githubusercontent.com/yousi107/materials/main/7145e16e5606d24c39f274021b5f044b_t.jpg'
+        };
+        const images = {};
+        Object.keys(imgUrls).forEach(key => {
+            images[key] = new Image();
+            images[key].crossOrigin = "anonymous";
+            images[key].src = imgUrls[key];
+            images[key].onload = () => images[key].loaded = true;
+        });
+
+        let gameState = 'START', score = 0, isBossActive = false, nextBossScore = 3000, frameCount = 0;
+        let isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        const player = { x: 50, y: 0, width: 60, height: 35, speed: 6, bullets: [], energy: 100, maxEnergy: 100, energyRegen: 0.6, shotCost: 20 };
+        let enemies = [], enemyBullets = [], joystick = { active: false, angle: 0, force: 0 };
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if(gameState === 'START') player.y = canvas.height / 2;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Input Handling
+        const updateJoystick = (clientX, clientY) => {
+            const rect = joystickArea.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const dx = clientX - centerX;
+            const dy = clientY - centerY;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            const maxDist = rect.width / 2;
+            
+            joystick.active = true;
+            joystick.force = Math.min(dist, maxDist) / maxDist;
+            joystick.angle = Math.atan2(dy, dx);
+            
+            const kX = Math.cos(joystick.angle) * (joystick.force * maxDist);
+            const kY = Math.sin(joystick.angle) * (joystick.force * maxDist);
+            joystickKnob.style.transform = `translate(calc(-50% + ${kX}px), calc(-50% + ${kY}px))`;
+        };
+
+        joystickArea.addEventListener('touchstart', (e) => {
+            updateJoystick(e.touches[0].clientX, e.touches[0].clientY);
+            e.preventDefault();
+        }, {passive: false});
+
+        joystickArea.addEventListener('touchmove', (e) => {
+            updateJoystick(e.touches[0].clientX, e.touches[0].clientY);
+            e.preventDefault();
+        }, {passive: false});
+
+        const resetJoystick = () => {
+            joystick.active = false;
+            joystickKnob.style.transform = `translate(-50%, -50%)`;
+        };
+        joystickArea.addEventListener('touchend', resetJoystick);
+        joystickArea.addEventListener('touchcancel', resetJoystick);
+
+        shotButton.addEventListener('touchstart', (e) => {
+            if(gameState === 'PLAYING') fireBullet();
+            e.preventDefault();
+        }, {passive: false});
+
+        // PC Keys
+        const keys = { w:0, a:0, s:0, d:0, arrowup:0, arrowdown:0, arrowleft:0, arrowright:0, " ":0 };
+        window.addEventListener('keydown', (e) => { 
+            const k = e.key.toLowerCase(); 
+            if(k in keys){ 
+                keys[k] = 1; 
+                if(k === " " && gameState === 'PLAYING') fireBullet(); 
+            } 
+        });
+        window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if(k in keys) keys[k] = 0; });
+
+        function fireBullet() {
+            if (player.energy >= player.shotCost) {
+                player.energy -= player.shotCost;
+                player.bullets.push({ x: player.x + player.width, y: player.y + player.height/2, r: 6, spd: 12 });
+            }
+        }
+
+        function createEnemy() {
+            if (isBossActive) return;
+            if (score >= nextBossScore) {
+                isBossActive = true;
+                const type = Math.random() < 0.5 ? 'megamouth' : 'xidazoon';
+                bossWarning.innerText = `WARNING: GIANT ${type.toUpperCase()}!`;
+                bossWarning.style.display = 'block';
+                setTimeout(() => bossWarning.style.display = 'none', 3000);
+                enemies.push({ 
+                    type, isBoss: true, x: canvas.width + 100, y: canvas.height/2 - 60, 
+                    width: 180, height: 120, hp: 35, spd: 1.5, lastShot: 0, targetX: canvas.width - 220 
+                });
+                return;
+            }
+            const type = Math.random() < 0.3 ? 'xidazoon' : 'normal';
+            enemies.push({ 
+                type, isBoss: false, x: canvas.width + 50, y: Math.random()*(canvas.height-50), 
+                width: 60, height: 40, hp: type==='xidazoon'?3:2, spd: 2.5+(score/10000), targetX: -150, lastShot: 0 
+            });
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            score = 0;
+            isBossActive = false;
+            nextBossScore = 3000;
+            player.x = 50;
+            player.energy = 100;
+            enemies = [];
+            enemyBullets = [];
+            player.bullets = [];
+            scoreElement.innerText = `SCORE: 0`;
+            startMenu.style.display = 'none';
+            gameOverMenu.style.display = 'none';
+            if(isTouchDevice) touchControls.style.display = 'block';
+            update();
+        }
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('retry-btn').addEventListener('click', startGame);
+
+        function copyLink() {
+            const t = document.createElement('textarea');
+            t.value = window.location.href;
+            document.body.appendChild(t);
+            t.select();
+            document.execCommand('copy');
+            document.body.removeChild(t);
+            const toast = document.getElementById('toast');
+            toast.style.display = 'block';
+            setTimeout(() => toast.style.display = 'none', 2000);
+        }
+
+        function update() {
+            if (gameState !== 'PLAYING' && gameState !== 'GAMEOVER') return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Movement Logic
+            if (joystick.active) {
+                player.x += Math.cos(joystick.angle) * player.speed * joystick.force;
+                player.y += Math.sin(joystick.angle) * player.speed * joystick.force;
+            } else {
+                if (keys.w || keys.arrowup) player.y -= player.speed;
+                if (keys.s || keys.arrowdown) player.y += player.speed;
+                if (keys.a || keys.arrowleft) player.x -= player.speed;
+                if (keys.d || keys.arrowright) player.x += player.speed;
+            }
+            player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+            player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
+            
+            player.energy = Math.min(player.maxEnergy, player.energy + player.energyRegen);
+            energyBar.style.width = `${player.energy}%`;
+
+            // Player Draw
+            ctx.save();
+            ctx.translate(player.x + player.width/2, player.y + player.height/2);
+            ctx.scale(-1, 1);
+            const pImg = gameState === 'GAMEOVER' ? images.dead : images.player;
+            if(pImg && pImg.loaded) ctx.drawImage(pImg, -player.width/2, -player.height/2, player.width, player.height);
+            ctx.restore();
+
+            // Bullets
+            for(let i = player.bullets.length-1; i >= 0; i--){
+                const b = player.bullets[i];
+                b.x += b.spd;
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2); ctx.fill();
+                if(b.x > canvas.width) player.bullets.splice(i, 1);
+            }
+
+            // Enemies
+            frameCount++;
+            if (frameCount % 100 === 0) createEnemy();
+            
+            for(let i = enemies.length-1; i >= 0; i--){
+                const e = enemies[i];
+                if(e.isBoss || e.type === 'xidazoon'){
+                    if(e.x > (e.targetX || 0)) e.x -= e.spd;
+                    else e.y += (player.y - e.y) * 0.02;
+                } else {
+                    e.x -= e.spd;
+                }
+                
+                // Enemy Action
+                const now = Date.now();
+                if(e.type === 'xidazoon' && !e.isAttacking && now - e.lastShot > (e.isBoss ? 4000 : 3000)){
+                    e.isAttacking = true;
+                    setTimeout(() => {
+                        if(gameState !== 'PLAYING') return;
+                        e.isInvincible = true;
+                        const a = Math.atan2(player.y - e.y, player.x - e.x);
+                        enemyBullets.push({ x: e.x, y: e.y + e.height/2, vx: Math.cos(a)*6, vy: Math.sin(a)*6 });
+                        setTimeout(() => {
+                            e.isAttacking = false;
+                            e.isInvincible = false;
+                            e.lastShot = Date.now();
+                        }, e.isBoss ? 2000 : 1000);
+                    }, 1000);
+                } else if (e.isBoss && e.type === 'megamouth' && now - e.lastShot > 1800) {
+                    enemyBullets.push({ x: e.x, y: e.y + e.height/2, vx: -7, vy: (Math.random()-0.5)*4 });
+                    e.lastShot = now;
+                }
+
+                // Enemy Draw
+                ctx.save();
+                const eImg = e.type === 'xidazoon' ? images.xidazoon : images.enemy;
+                if(eImg && eImg.loaded) {
+                    ctx.translate(e.x + e.width/2, e.y + e.height/2);
+                    if(e.type === 'xidazoon') ctx.scale(-1, 1);
+                    if(e.isInvincible) ctx.globalAlpha = 0.4;
+                    ctx.drawImage(eImg, -e.width/2, -e.height/2, e.width, e.height);
+                }
+                ctx.restore();
+
+                // Collision with player
+                if (player.x < e.x + e.width - 10 && player.x + player.width > e.x + 10 && 
+                    player.y < e.y + e.height - 10 && player.y + player.height > e.y + 10) {
+                    endGame();
+                }
+
+                // Collision with player bullets
+                for(let j = player.bullets.length-1; j >= 0; j--){
+                    const b = player.bullets[j];
+                    if (b.x > e.x && b.x < e.x + e.width && b.y > e.y && b.y < e.y + e.height) {
+                        if (e.isInvincible) { player.bullets.splice(j, 1); continue; }
+                        e.hp--;
+                        player.bullets.splice(j, 1);
+                        if (e.hp <= 0) {
+                            score += e.isBoss ? 1000 : (e.type === 'xidazoon' ? 300 : 50);
+                            if(e.isBoss) { isBossActive = false; nextBossScore = score + 3000; }
+                            enemies.splice(i, 1);
+                            scoreElement.innerText = `SCORE: ${score}`;
+                        }
+                        break;
+                    }
+                }
+                if(e.x < -250) enemies.splice(i, 1);
+            }
+
+            // Enemy Bullets
+            for(let i = enemyBullets.length-1; i >= 0; i--){
+                const eb = enemyBullets[i];
+                eb.x += eb.vx; eb.y += eb.vy;
+                ctx.fillStyle = '#ff4757';
+                ctx.beginPath(); ctx.arc(eb.x, eb.y, 7, 0, Math.PI*2); ctx.fill();
+                
+                if (eb.x < player.x + player.width && eb.x > player.x && 
+                    eb.y < player.y + player.height && eb.y > player.y) {
+                    endGame();
+                }
+                if (eb.x < -50 || eb.x > canvas.width + 50) enemyBullets.splice(i, 1);
+            }
+
+            if(gameState === 'PLAYING') animationId = requestAnimationFrame(update);
+        }
+
+        function endGame() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            setTimeout(() => {
+                cancelAnimationFrame(animationId);
+                document.getElementById('final-score').innerText = `SCORE: ${score}`;
+                gameOverMenu.style.display = 'flex';
+                touchControls.style.display = 'none';
+            }, 500);
+        }
+    </script>
+</body>
+</htm
